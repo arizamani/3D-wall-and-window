@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import _ from 'lodash';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { texture } from 'three/tsl';
+import { SUBTRACTION, Brush, Evaluator } from 'three-bvh-csg';
+
 
 
 let camera, renderer, controls, htmlRenderer;
@@ -63,7 +64,14 @@ const roomBundreis = {
         label: {
             value: "Back Wall",
             name: "Label: Back Wall"
-        }
+        },
+        window: { 
+            width: 1,
+            height: 1,
+            x: 0,
+            y: 0,
+            z: 0
+        } // Window in the middle
     },
     left: {
         width: 4,
@@ -76,7 +84,14 @@ const roomBundreis = {
         label: {
             value: "Left Wall",
             name: "Label: Left Wall"
-        }
+        },
+        window: { 
+            width: 1,
+            height: 1,
+            x: 0,
+            y: 0,
+            z: 0
+        } // Window in the middle
     },
     right: {
         width: 4,
@@ -89,7 +104,14 @@ const roomBundreis = {
         label: {
             value: "Right Wall",
             name: "Label: Right Wall"
-        }
+        },
+        window: { 
+            width: 1,
+            height: 1,
+            x: 0,
+            y: 0,
+            z: 0
+        } // Window in the middle
     },
     floor: {
         width: 4,
@@ -120,12 +142,33 @@ function init() {
     // roomBundreis
     _.forIn(roomBundreis, obj => {
 
-        let geometry = new THREE.BoxGeometry(obj.width, obj.height, obj.thickness); // Width, Height, Depth
-        let material = obj.material;
-        let mesh = new THREE.Mesh(geometry, material);
-        mesh.name = obj.name;
+        let mesh;
+
+        if(obj.window){
+
+            let wall = new Brush(new THREE.BoxGeometry(obj.width, obj.height, obj.thickness)); // Width, Height, Depth
+            wall.updateMatrixWorld();
+
+            // Create Window Geometry (Cutout)
+            let window = new Brush(new THREE.BoxGeometry(obj.window.width, obj.window.height, obj.thickness * 2));
+            window.position.set(obj.window.x, obj.window.y, obj.window.z); // Center window
+            window.updateMatrixWorld();
+
+            // Apply Boolean Subtraction (Wall - Window)
+            let evaluator = new Evaluator();
+            mesh = evaluator.evaluate( wall, window, SUBTRACTION );
+
+        }else{
+
+            let geometry = new THREE.BoxGeometry(obj.width, obj.height, obj.thickness); // Width, Height, Depth
+            mesh = new THREE.Mesh(geometry);
+
+        }
+
+        mesh.material = obj.material;
         mesh.position.set(obj.position.x, obj.position.y, obj.position.z);
         mesh.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
+        mesh.name = obj.name; 
 
         environmet.scene.add(mesh);
 
@@ -166,7 +209,6 @@ function onMouseMove( event ) {
     mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 }
 
-
 function animate() {
 
     controls.update();
@@ -194,7 +236,7 @@ function animate() {
 
     renderer.render( environmet.scene, camera );
     htmlRenderer.render( environmet.scene, camera );
-
+    
 }
 
 function createHtmlLabel (value){
