@@ -4,10 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>03 - First Three.js Project</title>
+    <style>
+
+    </style>
 </head>
 <body>
-    <h1>Soon to be a Three.js website</h1>
-    <div id="output"></div>
+    <div id="output" style="position: relative;">
+        <canvas width="800" height="800" id="3d-environment"></canvas>
+        <div id="2d-environment" style="position:absolute; top:0;width:800px; height:800px;pointer-events: none;"></div>
+    </div>
+    
     <script type="module" src="./main.js"></script>
 </body>
 </html>
