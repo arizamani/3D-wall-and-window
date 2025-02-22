@@ -63,6 +63,13 @@ const glassMaterial = new THREE.MeshPhysicalMaterial({
     opacity: 0.5
 });
 
+// Frame Material
+const frameMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x555555, // Dark gray (metal)
+    metalness: 0.8,  // Makes it metallic
+    roughness: 0.2,  // Slightly glossy
+    reflectivity: 0.7, // Allows reflections
+});
 
 
 const roomBundreis = {
@@ -87,7 +94,12 @@ const roomBundreis = {
             thickness: 0.04,
             position: { x: 0, y: 0, z: 0 },
             material: glassMaterial,
-        } // Window in the middle
+            frame: {
+                width: 0.1,
+                thickness: 0.05,
+                material: frameMaterial, 
+            }
+        }
     },
     left: {
         type: 'wall',
@@ -110,7 +122,12 @@ const roomBundreis = {
             thickness: 0.04,
             position: { x: 0, y: 0, z: 0 },
             material: glassMaterial,
-        } // Window in the middle
+            frame: {
+                width: 0.1,
+                thickness: 0.05,
+                material: frameMaterial, 
+            }
+        }
     },
     right: {
         type: 'wall',
@@ -133,7 +150,12 @@ const roomBundreis = {
             thickness: 0.04,
             position: { x: 0, y: 0, z: 0 },
             material: glassMaterial,
-        } // Window in the middle
+            frame: {
+                width: 0.1,
+                thickness: 0.05,
+                material: frameMaterial, 
+            }
+        }
     },
     floor: {
         width: 4,
@@ -302,66 +324,13 @@ function createHtmlLabel (value){
     return elm;
 }
 
-function updateWindowPosition(newX,wallData) {
-
-    let windowData = wallData.window;
-
-    // Remove the existing wall and window from the scene
-    let existingWall = room_meshes.find(item => item.obj.name === wallData.name);
-    if (existingWall) {
-        environmet.scene.remove(existingWall.mesh);
-    }
-
-    let existingWindow = room_windows.find(item => item.name === windowData.name);
-    if (existingWindow) {
-        environmet.scene.remove(existingWindow);
-    }
-
-    // ✅ Update window position in the object data
-    windowData.position.x = newX;
-
-    // ✅ Create Wall Geometry (Cutout)
-    let wallBrush = new Brush(new THREE.BoxGeometry(wallData.width, wallData.height, wallData.thickness));
-    wallBrush.position.set(wallData.position.x, wallData.position.y, wallData.position.z);
-    wallBrush.rotation.set(wallData.rotation.x, wallData.rotation.y, wallData.rotation.z);
-    wallBrush.updateMatrixWorld();
-
-    // ✅ Create Updated Window Cutout
-    let windowBrush = new Brush(new THREE.BoxGeometry(windowData.width, windowData.height, wallData.thickness * 2));
-    windowBrush.position.set(windowData.position.x, windowData.position.y, windowData.position.z);
-    windowBrush.updateMatrixWorld();
-
-    // ✅ Recalculate Boolean Subtraction (Wall - New Window Position)
-    let evaluator = new Evaluator();
-    let newWallMesh = evaluator.evaluate(wallBrush, windowBrush, SUBTRACTION);
-    newWallMesh.material = wallData.material;
-
-    // ✅ Add the updated wall back to the scene
-    environmet.scene.add(newWallMesh);
-
-    // ✅ Create new glass window mesh
-    let newGlassPane = new THREE.Mesh(
-        new THREE.BoxGeometry(windowData.width, windowData.height, wallData.thickness),
-        windowData.material
-    );
-    newGlassPane.position.set(wallData.position.x + newX, windowData.position.y, wallData.position.z);
-    newGlassPane.rotation.set(wallData.rotation.x, wallData.rotation.y, wallData.rotation.z);
-    newGlassPane.userData.wall = wallData;
-
-    environmet.scene.add(newGlassPane);
-
-    // ✅ Update stored references
-    room_meshes = room_meshes.map(item => item.obj.name === wallData.name ? { mesh: newWallMesh, obj: wallData } : item);
-    room_windows = room_windows.map(item => item.name === windowData.name ? newGlassPane : item);
-}
-
-function cutout( mainData, operatorData , hasMaterial = true){
+function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     // Create Wall Geometry (Cutout)
     let mainObject = new Brush(new THREE.BoxGeometry(mainData.width, mainData.height, mainData.thickness)); // Width, Height, Depth
     mainObject.updateMatrixWorld();
 
     // Create Window Geometry (Cutout)
-    let operatorObject = new Brush(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness) );
+    let operatorObject = new Brush(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness+2) );
     operatorObject.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z); // Center window
     operatorObject.name = operatorData.name;
     operatorObject.material = operatorData.material
@@ -376,8 +345,8 @@ function cutout( mainData, operatorData , hasMaterial = true){
     result.userData.brush2 = operatorObject;
 
     // Create Window Glass
-    if (hasMaterial){
-        let windowGlass = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness), operatorData.material);
+    if (hasGlass){
+        let windowGlass = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness/2), operatorData.material);
         windowGlass.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z);
         windowGlass.name = operatorData.name + " Glass";
         windowGlass.updateMatrixWorld();
@@ -385,6 +354,34 @@ function cutout( mainData, operatorData , hasMaterial = true){
         result.add(windowGlass);
     }
 
+    // Create Window Frame
+    if (hasFrame){
+
+        let indent = 0.02
+
+        let windowFrameTop = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material);
+        let windowFrameBottom = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material);
+        let windowFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(operatorData.frame.width, operatorData.height + 2 * (operatorData.frame.width - indent) , operatorData.frame.thickness) , operatorData.frame.material);
+        let windowFrameRight = new THREE.Mesh(new THREE.BoxGeometry(operatorData.frame.width, operatorData.height + 2 * (operatorData.frame.width - indent), operatorData.frame.thickness) , operatorData.frame.material);
+        
+        windowFrameTop.position.set(operatorData.position.x, operatorData.position.y + (operatorData.height + operatorData.frame.width) / 2 - indent , operatorData.position.z );
+        windowFrameBottom.position.set(operatorData.position.x, operatorData.position.y - (operatorData.height + operatorData.frame.width) / 2 + indent , operatorData.position.z);
+        windowFrameLeft.position.set(operatorData.position.x - (operatorData.height + operatorData.frame.width) / 2 + indent , operatorData.position.y , operatorData.position.z );
+        windowFrameRight.position.set(operatorData.position.x + (operatorData.height + operatorData.frame.width) / 2 - indent , operatorData.position.y , operatorData.position.z);
+        
+        // Create Window Group (Cutout + Glass Pane)
+        let frameGroup = new THREE.Group();
+
+        frameGroup.add(windowFrameTop);
+        frameGroup.add(windowFrameBottom);
+        frameGroup.add(windowFrameLeft);
+        frameGroup.add(windowFrameRight);
+        
+        frameGroup.updateMatrixWorld();
+
+        result.add(frameGroup);
+
+    }
 
     return result;
 }
