@@ -3,7 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import _ from 'lodash';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { SUBTRACTION, Brush, Evaluator, GridMaterial } from 'three-bvh-csg';
-
+import { GUI } from 'three/examples/jsm/libs/lil-gui.module.min.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { thickness } from 'three/tsl';
 
 
 let camera, renderer, controls, htmlRenderer;
@@ -36,7 +38,6 @@ renderer.setAnimationLoop( animate );
 htmlRenderer = new CSS2DRenderer({ element : html3DContainer});
 htmlRenderer.setSize(viewport.width, viewport.height);
 
-
 // Camera
 camera = new THREE.PerspectiveCamera(75, viewport.aspectRatio, 0.1, 1000);
 camera.position.set(0, 1, 5); // Set position slightly above ground level
@@ -62,6 +63,8 @@ const glassMaterial = new THREE.MeshPhysicalMaterial({
     opacity: 0.5
 });
 
+
+
 const roomBundreis = {
     rear: {
         type: 'wall',
@@ -81,6 +84,7 @@ const roomBundreis = {
             type: 'window',
             width: 1,
             height: 1,
+            thickness: 0.04,
             position: { x: 0, y: 0, z: 0 },
             material: glassMaterial,
         } // Window in the middle
@@ -103,6 +107,7 @@ const roomBundreis = {
             type: 'window',
             width: 1,
             height: 1,
+            thickness: 0.04,
             position: { x: 0, y: 0, z: 0 },
             material: glassMaterial,
         } // Window in the middle
@@ -125,6 +130,7 @@ const roomBundreis = {
             type: 'window',
             width: 1,
             height: 1,
+            thickness: 0.04,
             position: { x: 0, y: 0, z: 0 },
             material: glassMaterial,
         } // Window in the middle
@@ -148,6 +154,54 @@ const roomBundreis = {
     }
 };
 
+
+// GUI
+const gui = new GUI();
+
+const guiField = {
+	rear_window_x: 0,
+    rear_window_y: 0,
+
+};
+
+let gap = 0.1;
+
+let wall_limit_x = roomBundreis.rear.width/2 - gap;
+gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.width/2) , (wall_limit_x - roomBundreis.rear.window.width/2) ).onChange( value => {
+    
+    let obj = roomBundreis.rear;
+    
+    let brush1 = environmet.scene.getObjectByName(obj.name);
+
+    if(brush1){
+
+        environmet.scene.remove(brush1);
+
+        obj.window.position.x = value;
+        let mesh = cutout(obj , obj.window );
+        room_meshes = addObject(mesh, obj , room_meshes);  
+    }
+
+} );
+
+let wall_limit_y = roomBundreis.rear.height/2 - gap;
+gui.add( guiField, 'rear_window_y', -(wall_limit_y - roomBundreis.rear.window.height/2) , (wall_limit_y - roomBundreis.rear.window.height/2) ).onChange( value => {
+    
+    let obj = roomBundreis.rear;
+    
+    let brush1 = environmet.scene.getObjectByName(obj.name);
+
+    if(brush1){
+
+        environmet.scene.remove(brush1);
+
+        obj.window.position.y = value;
+        let mesh = cutout(obj , obj.window );   
+        room_meshes = addObject(mesh, obj , room_meshes);   
+    }
+
+} );
+
 init();
 animate();
 
@@ -155,68 +209,29 @@ function init() {
 
     console.log(_.size(roomBundreis));
 
-    // roomBundreis
+    // roomBundreis => obj : wall Data
     _.forIn(roomBundreis, obj => {
 
-        let mesh, type;
+        let mesh;
 
         if(obj.window){
 
-            let wall = new Brush(new THREE.BoxGeometry(obj.width, obj.height, obj.thickness)); // Width, Height, Depth
-            wall.updateMatrixWorld();
-
-            // Create Window Geometry (Cutout)
-            let window = new Brush(new THREE.BoxGeometry(obj.window.width, obj.window.height, obj.thickness * 2) );
-            window.position.set(obj.window.position.x, obj.window.position.y, obj.window.position.z); // Center window
-            window.updateMatrixWorld();
-
-            // Apply Boolean Subtraction (Wall - Window)
-            let evaluator = new Evaluator();
-            mesh = evaluator.evaluate( wall, window, SUBTRACTION );
-
-            // Create Window Mesh (For Hover Detection)
-            const windowMesh = new THREE.Mesh(new THREE.BoxGeometry(obj.window.width, obj.window.height, obj.thickness), obj.window.material);
-            windowMesh.position.set(obj.position.x, obj.position.y, obj.position.z);
-            windowMesh.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
-            windowMesh.name = obj.window.name;
-            windowMesh.updateMatrixWorld();
-
-            environmet.scene.add(windowMesh);
-
-            room_windows.push({
-                mesh : windowMesh,
-            });
-
+            mesh = cutout(obj , obj.window );
 
         }else{
 
             let geometry = new THREE.BoxGeometry(obj.width, obj.height, obj.thickness); // Width, Height, Depth
             mesh = new THREE.Mesh(geometry);
+            mesh.material = obj.material;
+            mesh.name = obj.name; 
 
         }
 
-        mesh.material = obj.material;
-        mesh.position.set(obj.position.x, obj.position.y, obj.position.z);
-        mesh.rotation.set(obj.rotation.x, obj.rotation.y, obj.rotation.z);
-        mesh.name = obj.name; 
+        room_meshes = addObject(mesh, obj , room_meshes);
 
-        environmet.scene.add(mesh);
+        // console.log(room_meshes);
 
-        let label = new CSS2DObject(createHtmlLabel(obj.label.value));
-        if (label){
-            label.position.set(0, obj.height / 2 + 0.1, 0); // Centered above the obj
-            label.name = obj.label.name;
-            label.visible = false;
-
-            mesh.add(label);
-        }
-
-        room_meshes.push({
-            mesh : mesh,
-            obj : obj
-        });
     })
-
 
     const light = new THREE.HemisphereLight( 0xffffff, 0x888888, 3 );
     light.position.set( 0, 1, 0 );
@@ -231,6 +246,7 @@ function onWindowResize( event ) {
     controls.update();
     camera.updateProjectionMatrix();
 }
+
 
 function onMouseMove( event ) {
     event.preventDefault();
@@ -247,7 +263,7 @@ function animate() {
 
     for (let i = 0; i < room_meshes.length; i++) {
 
-        let intersection = raycaster.intersectObject( room_meshes[i].mesh );
+        let intersection = raycaster.intersectObject( room_meshes[i].mesh , false );
 
         if ( intersection.length > 0 ) {
 
@@ -285,3 +301,120 @@ function createHtmlLabel (value){
     elm.style.borderRadius = '5px';
     return elm;
 }
+
+function updateWindowPosition(newX,wallData) {
+
+    let windowData = wallData.window;
+
+    // Remove the existing wall and window from the scene
+    let existingWall = room_meshes.find(item => item.obj.name === wallData.name);
+    if (existingWall) {
+        environmet.scene.remove(existingWall.mesh);
+    }
+
+    let existingWindow = room_windows.find(item => item.name === windowData.name);
+    if (existingWindow) {
+        environmet.scene.remove(existingWindow);
+    }
+
+    // ✅ Update window position in the object data
+    windowData.position.x = newX;
+
+    // ✅ Create Wall Geometry (Cutout)
+    let wallBrush = new Brush(new THREE.BoxGeometry(wallData.width, wallData.height, wallData.thickness));
+    wallBrush.position.set(wallData.position.x, wallData.position.y, wallData.position.z);
+    wallBrush.rotation.set(wallData.rotation.x, wallData.rotation.y, wallData.rotation.z);
+    wallBrush.updateMatrixWorld();
+
+    // ✅ Create Updated Window Cutout
+    let windowBrush = new Brush(new THREE.BoxGeometry(windowData.width, windowData.height, wallData.thickness * 2));
+    windowBrush.position.set(windowData.position.x, windowData.position.y, windowData.position.z);
+    windowBrush.updateMatrixWorld();
+
+    // ✅ Recalculate Boolean Subtraction (Wall - New Window Position)
+    let evaluator = new Evaluator();
+    let newWallMesh = evaluator.evaluate(wallBrush, windowBrush, SUBTRACTION);
+    newWallMesh.material = wallData.material;
+
+    // ✅ Add the updated wall back to the scene
+    environmet.scene.add(newWallMesh);
+
+    // ✅ Create new glass window mesh
+    let newGlassPane = new THREE.Mesh(
+        new THREE.BoxGeometry(windowData.width, windowData.height, wallData.thickness),
+        windowData.material
+    );
+    newGlassPane.position.set(wallData.position.x + newX, windowData.position.y, wallData.position.z);
+    newGlassPane.rotation.set(wallData.rotation.x, wallData.rotation.y, wallData.rotation.z);
+    newGlassPane.userData.wall = wallData;
+
+    environmet.scene.add(newGlassPane);
+
+    // ✅ Update stored references
+    room_meshes = room_meshes.map(item => item.obj.name === wallData.name ? { mesh: newWallMesh, obj: wallData } : item);
+    room_windows = room_windows.map(item => item.name === windowData.name ? newGlassPane : item);
+}
+
+function cutout( mainData, operatorData , hasMaterial = true){
+    // Create Wall Geometry (Cutout)
+    let mainObject = new Brush(new THREE.BoxGeometry(mainData.width, mainData.height, mainData.thickness)); // Width, Height, Depth
+    mainObject.updateMatrixWorld();
+
+    // Create Window Geometry (Cutout)
+    let operatorObject = new Brush(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness) );
+    operatorObject.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z); // Center window
+    operatorObject.name = operatorData.name;
+    operatorObject.material = operatorData.material
+    operatorObject.updateMatrixWorld();
+
+    // Apply Boolean Subtraction (Wall - Window)
+    let evaluator = new Evaluator();
+    let result = evaluator.evaluate( mainObject, operatorObject, SUBTRACTION );
+    result.material = mainData.material;
+    result.name = mainData.name;
+    result.userData.brush1 = mainObject;
+    result.userData.brush2 = operatorObject;
+
+    // Create Window Glass
+    if (hasMaterial){
+        let windowGlass = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness), operatorData.material);
+        windowGlass.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z);
+        windowGlass.name = operatorData.name + " Glass";
+        windowGlass.updateMatrixWorld();
+    
+        result.add(windowGlass);
+    }
+
+
+    return result;
+}
+
+function addObject(mesh, data , collection ) {
+
+    mesh.position.set(data.position.x, data.position.y, data.position.z);
+    mesh.rotation.set(data.rotation.x, data.rotation.y, data.rotation.z);
+    
+    let label = new CSS2DObject(createHtmlLabel(data.label.value));
+    if (label){
+        label.position.set(0, data.height / 2 + 0.1, 0); // Centered above the obj
+        label.name = data.label.name;
+        label.visible = false;
+
+        mesh.add(label);
+    }
+
+    environmet.scene.add(mesh);
+
+    let memeber = {mesh : mesh, obj : data};
+
+    let index = _.findIndex(collection, m  => m.mesh.name == memeber.mesh.name);
+    
+    if(index > 0){
+        room_meshes[index] = memeber;
+    }else{
+        room_meshes.push(memeber);
+    }
+
+    return collection;
+}
+
