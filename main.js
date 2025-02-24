@@ -5,13 +5,12 @@ import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRe
 import { SUBTRACTION, Brush, Evaluator, GridMaterial } from 'three-bvh-csg';
 import { GUI } from 'three/examples/jsm/libs/lil-gui.module.min.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { thickness } from 'three/tsl';
+import textureBric from './assets/textures/brick_diffuse_02-min.jpg';
+
 
 
 let camera, renderer, controls, htmlRenderer;
-let room_meshes = [], room_windows = [];
-
-let currentWallSelected = null;
+let room_meshes = [], room_windows = [] , room_faces = [];
 
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2( 1, 1 );
@@ -53,7 +52,7 @@ controls.enablePan = false;
 
 // Load Brick Texture
 const textureLoader = new THREE.TextureLoader();
-const brickTexture = textureLoader.load('https://threejs.org/examples/textures/brick_diffuse.jpg');
+const brickTexture = textureLoader.load(textureBric);
 
 // Glass Material
 const glassMaterial = new THREE.MeshPhysicalMaterial({
@@ -83,7 +82,7 @@ const roomBundreis = {
         position: { x: 0, y: 1, z: -2 }, // Positioned at the back
         rotation: { x: 0, y: 0, z: 0 },
         name: "Object: Back Wall",
-        material: new THREE.MeshStandardMaterial({ map: brickTexture , side: THREE.DoubleSide }),
+        material: new THREE.MeshStandardMaterial({ map: brickTexture }),
         label: {
             value: "Back Wall",
             name: "Label: Back Wall"
@@ -111,7 +110,7 @@ const roomBundreis = {
         position: { x: -2, y: 1, z: 0 }, // Positioned on the left
         rotation: { x: 0, y: Math.PI / 2, z: 0 }, // Rotate 90° for the side wall
         name: "Object: Left Wall",
-        material: new THREE.MeshStandardMaterial({ map: brickTexture , side: THREE.DoubleSide }),
+        material: new THREE.MeshStandardMaterial({ map: brickTexture }),
         label: {
             value: "Left Wall",
             name: "Label: Left Wall"
@@ -139,7 +138,7 @@ const roomBundreis = {
         position: { x: 2, y: 1, z: 0 }, // Positioned on the right
         rotation: { x: 0, y: -Math.PI / 2, z: 0 }, // Rotate -90° for the side wall
         name: "Object: Right Wall",
-        material: new THREE.MeshStandardMaterial({ map: brickTexture , side: THREE.DoubleSide }),
+        material: new THREE.MeshStandardMaterial({ map: brickTexture }),
         label: {
             value: "Right Wall",
             name: "Label: Right Wall"
@@ -183,12 +182,13 @@ const roomBundreis = {
 const gui = new GUI();
 
 const guiField = {
+
 	rear_window_x: 0,
     rear_window_y: 0,
 
 };
 
-let gap = 0.1;
+let gap = 0.1; // To prevent window to stock on the wall edges
 
 let wall_limit_x = roomBundreis.rear.width/2 - gap;
 gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.width/2) , (wall_limit_x - roomBundreis.rear.window.width/2) ).onChange( value => {
@@ -203,7 +203,11 @@ gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.wi
 
         obj.window.position.x = value;
         let mesh = cutout(obj , obj.window );
-        room_meshes = addObject(mesh, obj , room_meshes);  
+        room_meshes = addObject(mesh, obj , room_meshes); 
+
+        // Update room_faces based on new changes in brush
+        room_faces = _.map(room_meshes, 'mesh');
+        console.log(room_meshes)
     }
 
 } );
@@ -221,7 +225,11 @@ gui.add( guiField, 'rear_window_y', -(wall_limit_y - roomBundreis.rear.window.he
 
         obj.window.position.y = value;
         let mesh = cutout(obj , obj.window );   
-        room_meshes = addObject(mesh, obj , room_meshes);   
+        room_meshes = addObject(mesh, obj , room_meshes);  
+
+        // Update room_faces based on new changes in brush
+        room_faces = _.map(room_meshes, 'mesh');
+        console.log(room_meshes)
     }
 
 } );
@@ -231,7 +239,7 @@ animate();
 
 function init() {
 
-    console.log(_.size(roomBundreis));
+    // console.log(_.size(roomBundreis));
 
     // roomBundreis => obj : wall Data
     _.forIn(roomBundreis, obj => {
@@ -253,9 +261,7 @@ function init() {
 
         room_meshes = addObject(mesh, obj , room_meshes);
 
-        // console.log(room_meshes);
-
-    })
+    });
 
     const light = new THREE.HemisphereLight( 0xffffff, 0x888888, 3 );
     light.position.set( 0, 1, 0 );
@@ -263,6 +269,15 @@ function init() {
 
     window.addEventListener( 'resize', onWindowResize );
     document.addEventListener( 'mousemove', onMouseMove );
+
+    /*
+    * Since we need to use intersectObjects instead of intersectObject
+    * and it accepts array of meshes, we extract mesh members of room_meshes
+    * object as an arry. 
+    */
+    room_faces = _.map(room_meshes, 'mesh');
+
+    // console.log(room_faces);
 
 }
 
@@ -275,44 +290,44 @@ function onWindowResize( event ) {
 function onMouseMove( event ) {
     event.preventDefault();
     const rect = viewport.canvas.getBoundingClientRect(); // Get canvas position
+
+    // Normalized mous position relatives to canvas dimension and position
     mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 }
 
 function animate() {
 
-    // if ( currentWallSelected ) currentWallSelected.material.color.set(0x00FFFF);
+    // Clean all Highlights and labels
+    _.forIn(room_faces, mesh => {
 
+        // Back to default all Highligts
+        mesh.material.color.set(0xffffff);
+
+        // Hide all labels
+        if (mesh.children.length > 0){
+            let label = _.find(mesh.children, m => m.userData.isLabel);
+            if (label) label.visible = false;
+        }
+
+    });
     
     raycaster.setFromCamera( mouse, camera );
 
-    for (let i = 0; i < room_meshes.length; i++) {
+    let intersection = raycaster.intersectObjects( room_faces , false );
+    
+    if ( intersection.length > 0 ) {
 
-        let intersection = raycaster.intersectObject( room_meshes[i].mesh , false );
-
-        if ( intersection.length > 0 && !currentWallSelected) {
-
-            // console.log(intersection[0].object.name)
-
+        if(intersection[0] && intersection[0].object) {
             // Show Label of Wall
-            if(room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name)){
-                room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name).visible = true;
-            }
-
-            // Highlight Wall
-            intersection[0].object.material.color.set(0x00FFFF);
-
-        }else{
-            // Hide Label of Wall
-            if(room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name)){
-                room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name).visible = false;
+            if (intersection[0].object.children.length > 0){
+                let label = _.find(intersection[0].object.children, m => m.userData.isLabel);
+                if (label) label.visible = true;
             }
             
-            // Unhighlight Wall
-            room_meshes[i].mesh.material.color.set(0xffffff);
-
+            // Highlight Wall
+            intersection[0].object.material.color.set(0x00FFFF);
         }
-
     }
 
     controls.update();
@@ -333,6 +348,11 @@ function createHtmlLabel (value){
     return elm;
 }
 
+/*
+* This function do cutout for window and add frame and glass
+* if needed and return result (e.x. wall) as a mesh included
+* window.
+*/
 function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     // Create Wall Geometry (Cutout)
     let mainObject = new Brush(new THREE.BoxGeometry(mainData.width, mainData.height, mainData.thickness)); // Width, Height, Depth
@@ -350,11 +370,12 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     let result = evaluator.evaluate( mainObject, operatorObject, SUBTRACTION );
     result.material = mainData.material;
     result.name = mainData.name;
-    result.userData.brush1 = mainObject;
-    result.userData.brush2 = operatorObject;
+    // result.userData.brush1 = mainObject;
+    // result.userData.brush2 = operatorObject;
 
     // Create Window Glass
     if (hasGlass){
+
         let windowGlass = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness/2), operatorData.material);
         windowGlass.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z);
         windowGlass.name = operatorData.name + " Glass";
@@ -366,7 +387,7 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     // Create Window Frame
     if (hasFrame){
 
-        let indent = 0.02
+        let indent = 0.02; // to inner face of frames cover inner face of window cutout
 
         let windowFrameTop = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material);
         let windowFrameBottom = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material);
@@ -395,18 +416,26 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     return result;
 }
 
+/*
+* This function get a mesh, Give it position and rotation,
+* Add labels, and finally add it to the scene. Furthermore
+* it update of collection (e.x. room_meshes) in a way if mesh 
+* exists, It will be updated and if not, Will be added and return
+* collection as a result.
+*/
 function addObject(mesh, data , collection ) {
 
     mesh.position.set(data.position.x, data.position.y, data.position.z);
     mesh.rotation.set(data.rotation.x, data.rotation.y, data.rotation.z);
     
-    let label = new CSS2DObject(createHtmlLabel(data.label.value));
-    if (label){
-        label.position.set(0, data.height / 2 + 0.1, 0); // Centered above the obj
-        label.name = data.label.name;
-        label.visible = false;
+    let tag = new CSS2DObject(createHtmlLabel(data.label.value));
+    if (tag){
+        tag.position.set(0, data.height / 2 + 0.1, 0); // Centered above the obj
+        tag.name = data.label.name;
+        tag.visible = false;
+        tag.userData.isLabel = true; // to find label as a children of paren mesh
 
-        mesh.add(label);
+        mesh.add(tag);
     }
 
     environmet.scene.add(mesh);
@@ -414,11 +443,13 @@ function addObject(mesh, data , collection ) {
     let memeber = {mesh : mesh, obj : data};
 
     let index = _.findIndex(collection, m  => m.mesh.name == memeber.mesh.name);
+
+    console.log(index);
     
-    if(index > 0){
-        room_meshes[index] = memeber;
+    if(index >= 0){
+        collection[index] = memeber;
     }else{
-        room_meshes.push(memeber);
+        collection.push(memeber);
     }
 
     return collection;
