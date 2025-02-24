@@ -11,6 +11,8 @@ import { thickness } from 'three/tsl';
 let camera, renderer, controls, htmlRenderer;
 let room_meshes = [], room_windows = [];
 
+let currentWallSelected = null;
+
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2( 1, 1 );
 
@@ -81,7 +83,7 @@ const roomBundreis = {
         position: { x: 0, y: 1, z: -2 }, // Positioned at the back
         rotation: { x: 0, y: 0, z: 0 },
         name: "Object: Back Wall",
-        material: new THREE.MeshStandardMaterial({ map: brickTexture }),
+        material: new THREE.MeshStandardMaterial({ map: brickTexture , side: THREE.DoubleSide }),
         label: {
             value: "Back Wall",
             name: "Label: Back Wall"
@@ -109,7 +111,7 @@ const roomBundreis = {
         position: { x: -2, y: 1, z: 0 }, // Positioned on the left
         rotation: { x: 0, y: Math.PI / 2, z: 0 }, // Rotate 90° for the side wall
         name: "Object: Left Wall",
-        material: new THREE.MeshStandardMaterial({ map: brickTexture }),
+        material: new THREE.MeshStandardMaterial({ map: brickTexture , side: THREE.DoubleSide }),
         label: {
             value: "Left Wall",
             name: "Label: Left Wall"
@@ -137,7 +139,7 @@ const roomBundreis = {
         position: { x: 2, y: 1, z: 0 }, // Positioned on the right
         rotation: { x: 0, y: -Math.PI / 2, z: 0 }, // Rotate -90° for the side wall
         name: "Object: Right Wall",
-        material: new THREE.MeshStandardMaterial({ map: brickTexture }),
+        material: new THREE.MeshStandardMaterial({ map: brickTexture , side: THREE.DoubleSide }),
         label: {
             value: "Right Wall",
             name: "Label: Right Wall"
@@ -279,15 +281,18 @@ function onMouseMove( event ) {
 
 function animate() {
 
-    controls.update();
+    // if ( currentWallSelected ) currentWallSelected.material.color.set(0x00FFFF);
 
+    
     raycaster.setFromCamera( mouse, camera );
 
     for (let i = 0; i < room_meshes.length; i++) {
 
         let intersection = raycaster.intersectObject( room_meshes[i].mesh , false );
 
-        if ( intersection.length > 0 ) {
+        if ( intersection.length > 0 && !currentWallSelected) {
+
+            // console.log(intersection[0].object.name)
 
             // Show Label of Wall
             if(room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name)){
@@ -295,18 +300,22 @@ function animate() {
             }
 
             // Highlight Wall
-            room_meshes[i].mesh.material.color.set(0x00FFFF);
+            intersection[0].object.material.color.set(0x00FFFF);
 
         }else{
-
+            // Hide Label of Wall
             if(room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name)){
                 room_meshes[i].mesh.getObjectByName(room_meshes[i].obj.label.name).visible = false;
             }
-
+            
+            // Unhighlight Wall
             room_meshes[i].mesh.material.color.set(0xffffff);
+
         }
 
     }
+
+    controls.update();
 
     renderer.render( environmet.scene, camera );
     htmlRenderer.render( environmet.scene, camera );
@@ -369,7 +378,7 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
         windowFrameLeft.position.set(operatorData.position.x - (operatorData.height + operatorData.frame.width) / 2 + indent , operatorData.position.y , operatorData.position.z );
         windowFrameRight.position.set(operatorData.position.x + (operatorData.height + operatorData.frame.width) / 2 - indent , operatorData.position.y , operatorData.position.z);
         
-        // Create Window Group (Cutout + Glass Pane)
+        // Create Frame Group 
         let frameGroup = new THREE.Group();
 
         frameGroup.add(windowFrameTop);
