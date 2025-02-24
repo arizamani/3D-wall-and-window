@@ -9,6 +9,7 @@ import textureBric from './assets/textures/brick_diffuse_02-min.jpg';
 
 
 
+
 let camera, renderer, controls, htmlRenderer;
 let room_meshes = [], room_windows = [] , room_faces = [];
 
@@ -54,9 +55,13 @@ controls.enablePan = false;
 const textureLoader = new THREE.TextureLoader();
 const brickTexture = textureLoader.load(textureBric);
 
+//Color
+const clGlass = 0x88CCFF;
+const clFrame = 0x555555;
+
 // Glass Material
 const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x88CCFF, // Light blue tint
+    color: clGlass, // Light blue tint
     transmission: 0.8, // Allows light to pass through
     roughness: 0,
     metalness: 0,
@@ -66,7 +71,7 @@ const glassMaterial = new THREE.MeshPhysicalMaterial({
 
 // Frame Material
 const frameMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x555555, // Dark gray (metal)
+    color: clFrame, // Dark gray (metal)
     metalness: 0.8,  // Makes it metallic
     roughness: 0.2,  // Slightly glossy
     reflectivity: 0.7, // Allows reflections
@@ -205,9 +210,8 @@ gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.wi
         let mesh = cutout(obj , obj.window );
         room_meshes = addObject(mesh, obj , room_meshes); 
 
-        // Update room_faces based on new changes in brush
-        room_faces = _.map(room_meshes, 'mesh');
-        console.log(room_meshes)
+        [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
+
     }
 
 } );
@@ -225,11 +229,10 @@ gui.add( guiField, 'rear_window_y', -(wall_limit_y - roomBundreis.rear.window.he
 
         obj.window.position.y = value;
         let mesh = cutout(obj , obj.window );   
-        room_meshes = addObject(mesh, obj , room_meshes);  
+        room_meshes = addObject(mesh, obj , room_meshes);
+        
+        [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
 
-        // Update room_faces based on new changes in brush
-        room_faces = _.map(room_meshes, 'mesh');
-        console.log(room_meshes)
     }
 
 } );
@@ -270,20 +273,69 @@ function init() {
     window.addEventListener( 'resize', onWindowResize );
     document.addEventListener( 'mousemove', onMouseMove );
 
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+
     /*
     * Since we need to use intersectObjects instead of intersectObject
     * and it accepts array of meshes, we extract mesh members of room_meshes
     * object as an arry. 
     */
-    room_faces = _.map(room_meshes, 'mesh');
+    [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
 
-    // console.log(room_faces);
+    console.log(room_faces);
+    console.log(room_windows);
 
 }
 
 function onWindowResize( event ) {
     controls.update();
     camera.updateProjectionMatrix();
+}
+
+// 🛠 Mouse Down: Select the Window
+function onMouseDown(event) {
+
+    event.preventDefault();
+
+    raycaster.setFromCamera(mouse, camera);
+    const intersects = raycaster.intersectObjects(room_windows , true);
+
+    if (intersects.length > 0) {
+        
+        if(intersects[0] && intersects[0].object) {
+ 
+            // Highlight Window group
+            intersects[0].object.parent.traverse((child) => {
+                if (child.isMesh) {
+
+                    child.material.color.set(0xDC143C); // Set all meshes to red
+
+                }
+            });
+        }
+
+    }
+
+}
+
+// 🛠 Mouse Up: Stop Dragging
+function onMouseUp() {
+
+    // Clean all Highlight on windows
+    _.forIn(room_windows, group => {
+
+        group.traverse((child) => {
+
+            if (child.isMesh && child.userData.color) {
+                child.material.color.set(child.userData.color); // using default color stored in userData.color
+            }
+
+        });
+
+    });
+    // controls.enabled = true;
+
 }
 
 
@@ -294,6 +346,8 @@ function onMouseMove( event ) {
     // Normalized mous position relatives to canvas dimension and position
     mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    // console.log(mouse)
 }
 
 function animate() {
@@ -318,6 +372,8 @@ function animate() {
     
     if ( intersection.length > 0 ) {
 
+        // console.log(intersection)
+
         if(intersection[0] && intersection[0].object) {
             // Show Label of Wall
             if (intersection[0].object.children.length > 0){
@@ -327,6 +383,8 @@ function animate() {
             
             // Highlight Wall
             intersection[0].object.material.color.set(0x00FFFF);
+            // console.log(intersection[0].point);
+
         }
     }
 
@@ -362,7 +420,6 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     let operatorObject = new Brush(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness+2) );
     operatorObject.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z); // Center window
     operatorObject.name = operatorData.name;
-    operatorObject.material = operatorData.material
     operatorObject.updateMatrixWorld();
 
     // Apply Boolean Subtraction (Wall - Window)
@@ -370,18 +427,30 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     let result = evaluator.evaluate( mainObject, operatorObject, SUBTRACTION );
     result.material = mainData.material;
     result.name = mainData.name;
-    // result.userData.brush1 = mainObject;
-    // result.userData.brush2 = operatorObject;
+
+    // Create Window Group 
+    let windowGroup = new THREE.Group();
+    windowGroup.name = operatorData.name;
+    windowGroup.userData.isWindow = true;
+
+    /*
+    * Since Meshes share materials, when for one mesh some parameter
+    * in material got changed, all meshes which using that, got changed. 
+    * To prevent this behavior, we use .clone(). in this way a new material 
+    * creat and assine to meshes.
+    */
 
     // Create Window Glass
     if (hasGlass){
 
-        let windowGlass = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness/2), operatorData.material);
+        let windowGlass = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width, operatorData.height, operatorData.thickness/2), operatorData.material.clone());
         windowGlass.position.set(operatorData.position.x, operatorData.position.y, operatorData.position.z);
         windowGlass.name = operatorData.name + " Glass";
+        windowGlass.userData.color = clGlass;
         windowGlass.updateMatrixWorld();
+
+        windowGroup.add(windowGlass);
     
-        result.add(windowGlass);
     }
 
     // Create Window Frame
@@ -389,11 +458,16 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
 
         let indent = 0.02; // to inner face of frames cover inner face of window cutout
 
-        let windowFrameTop = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material);
-        let windowFrameBottom = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material);
-        let windowFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(operatorData.frame.width, operatorData.height + 2 * (operatorData.frame.width - indent) , operatorData.frame.thickness) , operatorData.frame.material);
-        let windowFrameRight = new THREE.Mesh(new THREE.BoxGeometry(operatorData.frame.width, operatorData.height + 2 * (operatorData.frame.width - indent), operatorData.frame.thickness) , operatorData.frame.material);
+        let windowFrameTop = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material.clone());
+        let windowFrameBottom = new THREE.Mesh(new THREE.BoxGeometry(operatorData.width + 2 * (operatorData.frame.width - indent), operatorData.frame.width, operatorData.frame.thickness) , operatorData.frame.material.clone());
+        let windowFrameLeft = new THREE.Mesh(new THREE.BoxGeometry(operatorData.frame.width, operatorData.height + 2 * (operatorData.frame.width - indent) , operatorData.frame.thickness) , operatorData.frame.material.clone());
+        let windowFrameRight = new THREE.Mesh(new THREE.BoxGeometry(operatorData.frame.width, operatorData.height + 2 * (operatorData.frame.width - indent), operatorData.frame.thickness) , operatorData.frame.material.clone());
         
+        windowFrameTop.userData.color = clFrame;
+        windowFrameBottom.userData.color = clFrame;
+        windowFrameLeft.userData.color = clFrame;
+        windowFrameRight.userData.color = clFrame;
+
         windowFrameTop.position.set(operatorData.position.x, operatorData.position.y + (operatorData.height + operatorData.frame.width) / 2 - indent , operatorData.position.z );
         windowFrameBottom.position.set(operatorData.position.x, operatorData.position.y - (operatorData.height + operatorData.frame.width) / 2 + indent , operatorData.position.z);
         windowFrameLeft.position.set(operatorData.position.x - (operatorData.height + operatorData.frame.width) / 2 + indent , operatorData.position.y , operatorData.position.z );
@@ -401,17 +475,23 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
         
         // Create Frame Group 
         let frameGroup = new THREE.Group();
+        frameGroup.name = operatorData.name + " Frames";
 
         frameGroup.add(windowFrameTop);
         frameGroup.add(windowFrameBottom);
         frameGroup.add(windowFrameLeft);
         frameGroup.add(windowFrameRight);
-        
+
         frameGroup.updateMatrixWorld();
 
-        result.add(frameGroup);
-
+        windowGroup.add(frameGroup);
+        
     }
+
+    if (windowGroup.children.length > 0){
+        result.add(windowGroup);
+    }
+    
 
     return result;
 }
@@ -443,8 +523,6 @@ function addObject(mesh, data , collection ) {
     let memeber = {mesh : mesh, obj : data};
 
     let index = _.findIndex(collection, m  => m.mesh.name == memeber.mesh.name);
-
-    console.log(index);
     
     if(index >= 0){
         collection[index] = memeber;
@@ -453,5 +531,16 @@ function addObject(mesh, data , collection ) {
     }
 
     return collection;
+}
+
+function updateWallsAndWindowsArray(roomMeshes) {
+    // Update room_faces based on new changes in brush
+    let roomFaces = _.map(roomMeshes, 'mesh');
+
+    // Update room_windows based on new changes in room_faces
+    let roomWindows = _.filter(_.map(roomFaces, m => _.find(m.children, mm => mm.userData.isWindow)) , mmm => mmm && true);
+
+    //Positional Destructuring based on ES6
+    return [roomFaces , roomWindows];
 }
 
