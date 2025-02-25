@@ -13,6 +13,8 @@ import textureBric from './assets/textures/brick_diffuse_02-min.jpg';
 let camera, renderer , htmlRenderer;
 let room_meshes = [], room_windows = [] , room_faces = [] , dragables = [];
 
+let gap = 0.1; // To prevent window to stock on the wall edges
+
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2( 1, 1 );
 
@@ -203,7 +205,7 @@ const guiField = {
 
 };
 
-let gap = 0.1; // To prevent window to stock on the wall edges
+
 
 let wall_limit_x = roomBundreis.rear.width/2 - gap;
 gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.width/2) , (wall_limit_x - roomBundreis.rear.window.width/2) ).onChange( value => {
@@ -372,7 +374,28 @@ function onMouseMove( event ) {
 function onDragStart( event ) {
 
     // controls.orbit.target = new THREE.Vector3 (0,2,0)
+    
+
+
+
+
     controls.orbit.enabled = false;
+    
+
+}
+
+function onDragEnd( event ) {
+
+    controls.orbit.enabled = true;
+}
+
+function onDrag( event ) {
+
+    // console.log(event.object.parent)
+    event.object.position.z = 0;
+
+    let base = event.object.parent;
+    console.log(base.userData)
 
     raycaster.setFromCamera(mouse, camera);
 
@@ -380,7 +403,8 @@ function onDragStart( event ) {
 
     if (intersect.length > 0) {
         
-        // console.log(intersect[0]);
+        // console.log(intersect[0].point);
+        // console.log(event.object.position)
 
         // const intersection = intersect[0]; // First intersection
         // const point = intersection.point; // The hit point
@@ -403,20 +427,6 @@ function onDragStart( event ) {
 
     }
 
-    
-
-}
-
-function onDragEnd( event ) {
-
-    controls.orbit.enabled = true;
-}
-
-function onDrag( event ) {
-
-    // console.log(event.object.parent)
-    let normal = event.object.parent.userData.normalAxis;
-    event.object.position.z = 0;
     // console.log(event.object.parent.position.z + event.object.parent.userData.thickness/2);
     // event.object.parent.traverse((child) => {
     //     if (child.isMesh && child.name != event.object.name) {
@@ -426,6 +436,12 @@ function onDrag( event ) {
     //     }
     // });
     // console.log(event.object.position);
+
+    //Limits
+    if (event.object.position.x < base.userData.x_min) event.object.position.x = base.userData.x_min;
+    if (event.object.position.x > base.userData.x_max) event.object.position.x = base.userData.x_max;
+    if (event.object.position.y < base.userData.y_min) event.object.position.y = base.userData.y_min;
+    if (event.object.position.y > base.userData.y_max) event.object.position.y = base.userData.y_max;
     
 }
 
@@ -509,7 +525,14 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     result.material = mainData.material;
     result.name = mainData.name;
     result.userData.thickness = mainData.thickness;
-    result.userData.normalAxis = mainData.normalAxis;
+    result.userData = {
+        thickness : mainData.thickness,
+        x_min: -((mainData.width - operatorData.width)/2 - gap),
+        x_max: (mainData.width - operatorData.width)/2 - gap,
+        y_min: -((mainData.height - operatorData.height)/2 - gap),
+        y_max: (mainData.height - operatorData.height)/2 - gap,
+    }
+
 
     // Create Window Group 
     let windowGroup = new THREE.Group();
