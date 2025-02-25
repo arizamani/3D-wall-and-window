@@ -12,6 +12,9 @@ import textureBric from './assets/textures/brick_diffuse_02-min.jpg';
 
 let camera, renderer , htmlRenderer;
 let room_meshes = [], room_windows = [] , room_faces = [] , dragables = [];
+let draggingObject = null;
+
+let lerp = 0;
 
 let gap = 0.1; // To prevent window to stock on the wall edges
 
@@ -202,6 +205,9 @@ const guiField = {
 
 	rear_window_x: 0,
     rear_window_y: 0,
+    'Get Camera': function() {
+        console.log(camera);
+    },
 
 };
 
@@ -223,6 +229,8 @@ gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.wi
         room_meshes = addObject(mesh, obj , room_meshes); 
 
         [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
+        // Update Array objects of drag control
+        controls.drag.objects = room_windows;
 
     }
 
@@ -240,14 +248,20 @@ gui.add( guiField, 'rear_window_y', -(wall_limit_y - roomBundreis.rear.window.he
         environmet.scene.remove(brush1);
 
         obj.window.position.y = value;
+
+        console.log(environmet.scene.children.length)
         let mesh = cutout(obj , obj.window );   
         room_meshes = addObject(mesh, obj , room_meshes);
         
         [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
+        // Update Array objects of drag control
+        controls.drag.objects = room_windows;
 
     }
 
 } );
+
+gui.add( guiField, 'Get Camera' );
 
 init();
 animate();
@@ -321,13 +335,23 @@ function onMouseDown(event) {
 
     event.preventDefault();
 
+    
+    // camera.position.z = 0;
+    // camera.position.x = -2;
+    // camera.position.y = 1.5;
+    // console.log(camera)
+
     raycaster.setFromCamera(mouse, camera);
     const intersects = raycaster.intersectObjects(room_windows , true);
 
     if (intersects.length > 0) {
         
         if(intersects[0] && intersects[0].object) {
+
+            // draggingObject = intersects[0].object.parent;
+            // console.log(draggingObject);
  
+            // controls.orbit.enabled = false;
             // Highlight Window group
             intersects[0].object.parent.traverse((child) => {
                 if (child.isMesh) {
@@ -358,6 +382,10 @@ function onMouseUp() {
 
     });
 
+    // controls.orbit.enabled = true;
+
+    // if (draggingObject) draggingObject = null;
+
 }
 
 function onMouseMove( event ) {
@@ -368,81 +396,62 @@ function onMouseMove( event ) {
     mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
-    // console.log(mouse)
 }
 
 function onDragStart( event ) {
 
     // controls.orbit.target = new THREE.Vector3 (0,2,0)
-    
-
-
-
-
     controls.orbit.enabled = false;
-    
+
+    draggingObject = event.object;
 
 }
 
 function onDragEnd( event ) {
 
     controls.orbit.enabled = true;
+
+    draggingObject = null;
 }
 
 function onDrag( event ) {
 
-    // console.log(event.object.parent)
+    // console.log(event.object.position)
     event.object.position.z = 0;
 
-    let base = event.object.parent;
-    console.log(base.userData)
+    let newMesh = event.object.clone();
 
-    raycaster.setFromCamera(mouse, camera);
+    let wall = event.object.parent;
 
-    const intersect = raycaster.intersectObject(event.object);
+    let obj = _.find(roomBundreis , m => m.name == wall.name);
 
-    if (intersect.length > 0) {
-        
-        // console.log(intersect[0].point);
-        // console.log(event.object.position)
+    // Limits
+    if (event.object.position.x < wall.userData.x_min) event.object.position.x = wall.userData.x_min;
+    if (event.object.position.x > wall.userData.x_max) event.object.position.x = wall.userData.x_max;
+    if (event.object.position.y < wall.userData.y_min) event.object.position.y = wall.userData.y_min;
+    if (event.object.position.y > wall.userData.y_max) event.object.position.y = wall.userData.y_max; 
+    
+    let intersection = controls.drag.raycaster.intersectObject(event.object);
 
-        // const intersection = intersect[0]; // First intersection
-        // const point = intersection.point; // The hit point
-        // const normal = intersection.face.normal.clone(); // Normal vector
+    let brush = environmet.scene.getObjectByName(obj.name);
 
-        // // Transform normal to world space (if needed)
-        // normal.transformDirection(intersection.object.matrixWorld);
-
-        // // Calculate new camera position in front of normal
-        // const newCameraPos = new THREE.Vector3().copy(point).addScaledVector(normal, 4);
-
-        // // Move camera smoothly to the new position
-        // camera.position.x = newCameraPos.x;
-        // camera.position.y = newCameraPos.y;
-        // camera.position.z = newCameraPos.z;
-
-        // camera.lookAt(point);
-
-        // console.log("Camera moved to:", newCameraPos);
-
+    
+    if(intersection[0]){
+        console.log(intersection[0].point)
     }
 
-    // console.log(event.object.parent.position.z + event.object.parent.userData.thickness/2);
-    // event.object.parent.traverse((child) => {
-    //     if (child.isMesh && child.name != event.object.name) {
+    obj.window.position.x = event.object.position.x;
+    obj.window.position.y = event.object.position.y;
 
-    //         child.position.set(event.object.position.x , event.object.position.y , event.object.position.z);
+    environmet.scene.remove(brush);
 
-    //     }
-    // });
-    // console.log(event.object.position);
+    let mesh = cutout(obj , obj.window );
+    room_meshes = addObject(mesh, obj , room_meshes); 
 
-    //Limits
-    if (event.object.position.x < base.userData.x_min) event.object.position.x = base.userData.x_min;
-    if (event.object.position.x > base.userData.x_max) event.object.position.x = base.userData.x_max;
-    if (event.object.position.y < base.userData.y_min) event.object.position.y = base.userData.y_min;
-    if (event.object.position.y > base.userData.y_max) event.object.position.y = base.userData.y_max;
-    
+    [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
+    // Update Array objects of drag control
+    controls.drag.objects = room_windows;
+
 }
 
 function animate() {
@@ -461,29 +470,32 @@ function animate() {
 
     });
     
-    raycaster.setFromCamera( mouse, camera );
+    if (!draggingObject){
+        raycaster.setFromCamera( mouse, camera );
 
-    let intersection = raycaster.intersectObjects( room_faces , false );
+        let intersection = raycaster.intersectObjects( room_faces , false );
+        
+        if ( intersection.length > 0 ) {
     
-    if ( intersection.length > 0 ) {
-
-        // console.log(intersection)
-
-        if(intersection[0] && intersection[0].object) {
-
-            // console.log(intersection[0].point)
-            // Show Label of Wall
-            if (intersection[0].object.children.length > 0){
-                let label = _.find(intersection[0].object.children, m => m.userData.isLabel);
-                if (label) label.visible = true;
+            // console.log(intersection)
+    
+            if(intersection[0] && intersection[0].object) {
+    
+                // console.log(intersection[0].point)
+                // Show Label of Wall
+                if (intersection[0].object.children.length > 0){
+                    let label = _.find(intersection[0].object.children, m => m.userData.isLabel);
+                    if (label) label.visible = true;
+                }
+                
+                // Highlight Wall
+                intersection[0].object.material.color.set(0x00FFFF);
+                // console.log(intersection[0].point);
+    
             }
-            
-            // Highlight Wall
-            intersection[0].object.material.color.set(0x00FFFF);
-            // console.log(intersection[0].point);
-
         }
     }
+
 
     controls.orbit.update();
 
