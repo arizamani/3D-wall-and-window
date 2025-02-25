@@ -4,14 +4,14 @@ import _ from 'lodash';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { SUBTRACTION, Brush, Evaluator, GridMaterial } from 'three-bvh-csg';
 import { GUI } from 'three/examples/jsm/libs/lil-gui.module.min.js';
-import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { DragControls } from 'three/examples/jsm/controls/DragControls.js';
 import textureBric from './assets/textures/brick_diffuse_02-min.jpg';
 
 
 
 
-let camera, renderer, controls, htmlRenderer;
-let room_meshes = [], room_windows = [] , room_faces = [];
+let camera, renderer , htmlRenderer;
+let room_meshes = [], room_windows = [] , room_faces = [] , dragables = [];
 
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2( 1, 1 );
@@ -45,11 +45,18 @@ camera = new THREE.PerspectiveCamera(75, viewport.aspectRatio, 0.1, 1000);
 camera.position.set(0, 1, 5); // Set position slightly above ground level
 camera.lookAt( 0, 0, 0 );
 
-// Orbit Control
-controls = new OrbitControls( camera, renderer.domElement );
-controls.enableDamping = true;
-// controls.enableZoom = false;
-controls.enablePan = false;
+// Controls
+let controls = {
+    orbit: new OrbitControls( camera, renderer.domElement ),
+    drag: new DragControls( room_windows, camera, renderer.domElement )
+}
+
+controls.orbit.enableDamping = true;
+// controls.orbit.enableZoom = false;
+controls.orbit.enablePan = false;
+
+controls.drag.recursive = true;
+controls.drag.transformGroup = true;
 
 // Load Brick Texture
 const textureLoader = new THREE.TextureLoader();
@@ -88,6 +95,7 @@ const roomBundreis = {
         rotation: { x: 0, y: 0, z: 0 },
         name: "Object: Back Wall",
         material: new THREE.MeshStandardMaterial({ map: brickTexture }),
+        normalAxis: 'z',
         label: {
             value: "Back Wall",
             name: "Label: Back Wall"
@@ -116,6 +124,7 @@ const roomBundreis = {
         rotation: { x: 0, y: Math.PI / 2, z: 0 }, // Rotate 90° for the side wall
         name: "Object: Left Wall",
         material: new THREE.MeshStandardMaterial({ map: brickTexture }),
+        normalAxis: 'y',
         label: {
             value: "Left Wall",
             name: "Label: Left Wall"
@@ -144,6 +153,7 @@ const roomBundreis = {
         rotation: { x: 0, y: -Math.PI / 2, z: 0 }, // Rotate -90° for the side wall
         name: "Object: Right Wall",
         material: new THREE.MeshStandardMaterial({ map: brickTexture }),
+        normalAxis: 'y',
         label: {
             value: "Right Wall",
             name: "Label: Right Wall"
@@ -270,12 +280,6 @@ function init() {
     light.position.set( 0, 1, 0 );
     environmet.scene.add( light );
 
-    window.addEventListener( 'resize', onWindowResize );
-    document.addEventListener( 'mousemove', onMouseMove );
-
-    window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('mouseup', onMouseUp);
-
     /*
     * Since we need to use intersectObjects instead of intersectObject
     * and it accepts array of meshes, we extract mesh members of room_meshes
@@ -286,10 +290,27 @@ function init() {
     console.log(room_faces);
     console.log(room_windows);
 
+    // Update Array objects of drag control
+    controls.drag.objects = room_windows;
+
+
+    // Define Events
+    window.addEventListener( 'resize', onWindowResize );
+    document.addEventListener( 'mousemove', onMouseMove );
+
+    window.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mouseup', onMouseUp);
+
+    controls.drag.addEventListener( 'dragstart', onDragStart);
+    controls.drag.addEventListener( 'dragend', onDragEnd);
+    controls.drag.addEventListener( 'drag', onDrag);
+
+    // console.log(controls.drag);
+
 }
 
 function onWindowResize( event ) {
-    controls.update();
+    controls.orbit.update();
     camera.updateProjectionMatrix();
 }
 
@@ -334,10 +355,8 @@ function onMouseUp() {
         });
 
     });
-    // controls.enabled = true;
 
 }
-
 
 function onMouseMove( event ) {
     event.preventDefault();
@@ -348,6 +367,66 @@ function onMouseMove( event ) {
     mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
     // console.log(mouse)
+}
+
+function onDragStart( event ) {
+
+    // controls.orbit.target = new THREE.Vector3 (0,2,0)
+    controls.orbit.enabled = false;
+
+    raycaster.setFromCamera(mouse, camera);
+
+    const intersect = raycaster.intersectObject(event.object);
+
+    if (intersect.length > 0) {
+        
+        // console.log(intersect[0]);
+
+        // const intersection = intersect[0]; // First intersection
+        // const point = intersection.point; // The hit point
+        // const normal = intersection.face.normal.clone(); // Normal vector
+
+        // // Transform normal to world space (if needed)
+        // normal.transformDirection(intersection.object.matrixWorld);
+
+        // // Calculate new camera position in front of normal
+        // const newCameraPos = new THREE.Vector3().copy(point).addScaledVector(normal, 4);
+
+        // // Move camera smoothly to the new position
+        // camera.position.x = newCameraPos.x;
+        // camera.position.y = newCameraPos.y;
+        // camera.position.z = newCameraPos.z;
+
+        // camera.lookAt(point);
+
+        // console.log("Camera moved to:", newCameraPos);
+
+    }
+
+    
+
+}
+
+function onDragEnd( event ) {
+
+    controls.orbit.enabled = true;
+}
+
+function onDrag( event ) {
+
+    // console.log(event.object.parent)
+    let normal = event.object.parent.userData.normalAxis;
+    event.object.position.z = 0;
+    // console.log(event.object.parent.position.z + event.object.parent.userData.thickness/2);
+    // event.object.parent.traverse((child) => {
+    //     if (child.isMesh && child.name != event.object.name) {
+
+    //         child.position.set(event.object.position.x , event.object.position.y , event.object.position.z);
+
+    //     }
+    // });
+    // console.log(event.object.position);
+    
 }
 
 function animate() {
@@ -375,6 +454,8 @@ function animate() {
         // console.log(intersection)
 
         if(intersection[0] && intersection[0].object) {
+
+            // console.log(intersection[0].point)
             // Show Label of Wall
             if (intersection[0].object.children.length > 0){
                 let label = _.find(intersection[0].object.children, m => m.userData.isLabel);
@@ -388,7 +469,7 @@ function animate() {
         }
     }
 
-    controls.update();
+    controls.orbit.update();
 
     renderer.render( environmet.scene, camera );
     htmlRenderer.render( environmet.scene, camera );
@@ -427,6 +508,8 @@ function cutout( mainData, operatorData , hasGlass = true , hasFrame = true){
     let result = evaluator.evaluate( mainObject, operatorObject, SUBTRACTION );
     result.material = mainData.material;
     result.name = mainData.name;
+    result.userData.thickness = mainData.thickness;
+    result.userData.normalAxis = mainData.normalAxis;
 
     // Create Window Group 
     let windowGroup = new THREE.Group();
