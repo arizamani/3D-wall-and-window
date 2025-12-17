@@ -225,6 +225,8 @@ gui.add( guiField, 'rear_window_x', -(wall_limit_x - roomBundreis.rear.window.wi
         environmet.scene.remove(brush1);
 
         obj.window.position.x = value;
+
+        console.log(roomBundreis.rear.window.position);
         let mesh = cutout(obj , obj.window );
         room_meshes = addObject(mesh, obj , room_meshes); 
 
@@ -248,8 +250,8 @@ gui.add( guiField, 'rear_window_y', -(wall_limit_y - roomBundreis.rear.window.he
         environmet.scene.remove(brush1);
 
         obj.window.position.y = value;
-
-        console.log(environmet.scene.children.length)
+        
+        console.log(roomBundreis.rear.window.position);
         let mesh = cutout(obj , obj.window );   
         room_meshes = addObject(mesh, obj , room_meshes);
         
@@ -405,6 +407,8 @@ function onDragStart( event ) {
 
     draggingObject = event.object;
 
+    console.log(roomBundreis.rear.window.position);
+
 }
 
 function onDragEnd( event ) {
@@ -412,14 +416,14 @@ function onDragEnd( event ) {
     controls.orbit.enabled = true;
 
     draggingObject = null;
+
+    console.log(roomBundreis.rear.window.position);
 }
 
 function onDrag( event ) {
 
     // console.log(event.object.position)
     event.object.position.z = 0;
-
-    let newMesh = event.object.clone();
 
     let wall = event.object.parent;
 
@@ -431,21 +435,14 @@ function onDrag( event ) {
     if (event.object.position.y < wall.userData.y_min) event.object.position.y = wall.userData.y_min;
     if (event.object.position.y > wall.userData.y_max) event.object.position.y = wall.userData.y_max; 
     
-    let intersection = controls.drag.raycaster.intersectObject(event.object);
-
     let brush = environmet.scene.getObjectByName(obj.name);
-
-    
-    if(intersection[0]){
-        console.log(intersection[0].point)
-    }
+    environmet.scene.remove(brush);
 
     obj.window.position.x = event.object.position.x;
     obj.window.position.y = event.object.position.y;
 
-    environmet.scene.remove(brush);
-
     let mesh = cutout(obj , obj.window );
+
     room_meshes = addObject(mesh, obj , room_meshes); 
 
     [room_faces , room_windows] = updateWallsAndWindowsArray(room_meshes);
